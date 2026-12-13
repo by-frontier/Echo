@@ -1,5 +1,5 @@
-const CACHE_NAME = 'echo-hydra-icon-v4';
-const ASSETS = ['index.html', 'manifest.json', 'sw.js', 'icon.png', 'logo.png'];
+const CACHE_NAME = 'echo-hydra-icon-v8';
+const ASSETS = ['index.html', 'manifest.json', 'sw.js', 'icon.png', 'icon-192.png', 'icon-dan.png', 'icon-noc.png', 'logo-dan.png', 'logo-noc.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)));

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'echo-hydra-icon-v52';
+const CACHE_NAME = 'echo-hydra-icon-v67';
 const ASSETS = ['index.html', 'manifest.json', 'sw.js', 'icon.png', 'icon-192.png'];
 
 self.addEventListener('install', e => {

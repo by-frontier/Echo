@@ -2691,7 +2691,7 @@
             </div>
 
             <div id="mainInputBox" class="input-box">
-                <textarea id="noteInput" placeholder="Izdiktiraj ili otkucaj (npr. 'Podseti me u 17 časova' ili '12. Januara u 18 časova zakaži...')" oninput="autoDetectTime()"></textarea>
+                <textarea id="noteInput" placeholder="Izdiktiraj ili otkucaj (npr. 'Podseti me u 17 časova' ili '12. Januara u 18 časova zakaži...')" oninput="syncDictationBaseFromInput('main');autoDetectTime()"></textarea>
                 <button id="dictBtn" type="button" class="dict-fab" onclick="toggleDictation()" title="Diktiraj tekst i podesi alarm" aria-label="Diktiraj tekst"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg></button>
             </div>
 
@@ -2820,7 +2820,7 @@
             <div class="planner-form">
                 <div class="planner-form-title" id="selectedDateLabel">Brzo zakaži za izabrani datum:</div>
                 <div class="planner-input-wrap">
-                    <input type="text" id="plannerText" class="planner-input-full" placeholder="Unesi ili diktiraj..." oninput="autoDetectPlannerTime()">
+                    <input type="text" id="plannerText" class="planner-input-full" placeholder="Unesi ili diktiraj..." oninput="syncDictationBaseFromInput('planner');autoDetectPlannerTime()">
                     <button type="button" id="plannerDictBtn" class="planner-dict-btn" onclick="togglePlannerDictation()" title="Diktiraj obavezu"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg></button>
                 </div>
                 <div class="planner-row-2">
@@ -3407,6 +3407,31 @@
             document.getElementById('plannerCatDropdown').classList.remove('open');
         }
 
+        let webRestartTimer = null;
+        let lastInterimTranscript = '';
+        let isProgrammaticDictWrite = false;
+        function writeDictationValue(activeText) {
+            const combined = [baseNoteText, (activeText || '').trim()].filter(Boolean).join(' ');
+            const el = document.getElementById(dictationTarget === 'planner' ? 'plannerText' : 'noteInput');
+            if (!el) return;
+            isProgrammaticDictWrite = true;
+            el.value = combined;
+            el.scrollTop = el.scrollHeight;
+            isProgrammaticDictWrite = false;
+            if (dictationTarget === 'planner') autoDetectPlannerTime();
+            else autoDetectTime();
+        }
+
+        function syncDictationBaseFromInput(target) {
+            if (!isDictating || isProgrammaticDictWrite || dictationTarget !== target) return;
+            const el = document.getElementById(target === 'planner' ? 'plannerText' : 'noteInput');
+            if (!el) return;
+            baseNoteText = el.value.trim();
+            finalizedTranscript = '';
+            lastInterimTranscript = '';
+            if (typeof capCurrentSegment !== 'undefined') capCurrentSegment = '';
+        }
+
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (SpeechRecognition) {
             recognition = new SpeechRecognition();
@@ -3427,26 +3452,43 @@
                     }
                 }
                 if (finalChunk) finalizedTranscript += finalChunk;
-                const combined = [baseNoteText, (finalizedTranscript + interim).trim()].filter(Boolean).join(' ');
-                if (dictationTarget === 'planner') {
-                    document.getElementById('plannerText').value = combined;
-                    autoDetectPlannerTime();
-                } else {
-                    document.getElementById('noteInput').value = combined;
-                    autoDetectTime();
-                }
+                lastInterimTranscript = interim;
+                writeDictationValue(finalizedTranscript + interim);
             };
             recognition.onerror = (e) => {
                 if (isDictating && e.error !== 'no-speech' && e.error !== 'aborted') {
                     stopAllDictation();
-                    document.getElementById('status').innerText = t('statusSpeechUnavailable');
+                    if (dictationTarget === 'planner') alert(t('statusSpeechUnavailable'));
+                    else document.getElementById('status').innerText = t('statusSpeechUnavailable');
                 }
             };
+            const scheduleWebRestart = (delayMs = 320, retry = 0) => {
+                if (webRestartTimer) clearTimeout(webRestartTimer);
+                webRestartTimer = setTimeout(() => {
+                    if (!isDictating) return;
+                    try {
+                        recognition.lang = currentLang === 'en' ? 'en-US' : 'sr-RS';
+                        recognition.start();
+                    } catch (err) {
+                        if (retry < 3) {
+                            scheduleWebRestart(500 + retry * 150, retry + 1);
+                        } else {
+                            stopAllDictation();
+                            if (dictationTarget === 'planner') alert(t('statusSpeechUnavailable'));
+                            else document.getElementById('status').innerText = t('statusSpeechUnavailable');
+                        }
+                    }
+                }, delayMs);
+            };
             recognition.onend = () => {
-                if (isDictating) {
-                    try { recognition.lang = currentLang === 'en' ? 'en-US' : 'sr-RS';
-                recognition.start(); } catch (err) {}
+                if (!isDictating) return;
+                const pending = (finalizedTranscript + lastInterimTranscript).trim();
+                if (pending) {
+                    baseNoteText = [baseNoteText, pending].filter(Boolean).join(' ');
                 }
+                finalizedTranscript = '';
+                lastInterimTranscript = '';
+                scheduleWebRestart(320, 0);
             };
         }
 
@@ -3458,6 +3500,8 @@
             const plBox = document.getElementById('plannerText');
             if (plBox) plBox.classList.remove('listening');
             isDictating = false;
+            if (webRestartTimer) { clearTimeout(webRestartTimer); webRestartTimer = null; }
+            lastInterimTranscript = '';
             try { if (recognition) recognition.stop(); } catch (err) {}
             const mBtn = document.getElementById('dictBtn');
             const pBtn = document.getElementById('plannerDictBtn');

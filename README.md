@@ -4,9 +4,7 @@ Brza dvojezična aplikacija (`SR / EN`) za glasovne beleške, podsetnike i dnevn
 
 ## Link
 
-- **Otvori aplikaciju:** `https://by-frontier.github.io/Echo/
-
-*(Zameni link gore stvarnom GitHub Pages adresom svog PWA repozitorijuma.)*
+- **Otvori aplikaciju:** [https://by-frontier.github.io/Echo](https://by-frontier.github.io/Echo/)
 
 ## Kako instalirati na telefon
 
